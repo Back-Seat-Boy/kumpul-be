@@ -10,11 +10,12 @@ import (
 )
 
 type venueUsecase struct {
-	venueRepo model.VenueRepository
+	venueRepo  model.VenueRepository
+	optionRepo model.EventOptionRepository
 }
 
-func NewVenueUsecase(venueRepo model.VenueRepository) model.VenueUsecase {
-	return &venueUsecase{venueRepo: venueRepo}
+func NewVenueUsecase(venueRepo model.VenueRepository, optionRepo model.EventOptionRepository) model.VenueUsecase {
+	return &venueUsecase{venueRepo: venueRepo, optionRepo: optionRepo}
 }
 
 func (u *venueUsecase) GetByID(ctx context.Context, id string) (*model.Venue, error) {
@@ -25,7 +26,7 @@ func (u *venueUsecase) ListAll(ctx context.Context) ([]*model.Venue, error) {
 	return u.venueRepo.ListAll(ctx)
 }
 
-func (u *venueUsecase) ListPaginated(ctx context.Context, req *model.ListVenuesRequest) (*model.ListVenuesResponse, error) {
+func (u *venueUsecase) ListPaginated(ctx context.Context, userID string, req *model.ListVenuesRequest) (*model.ListVenuesResponse, error) {
 	if req.Limit <= 0 {
 		req.Limit = 10
 	}
@@ -36,7 +37,7 @@ func (u *venueUsecase) ListPaginated(ctx context.Context, req *model.ListVenuesR
 		req.Page = 1
 	}
 
-	venues, total, err := u.venueRepo.ListPaginated(ctx, req)
+	venues, total, err := u.venueRepo.ListPaginated(ctx, userID, req)
 	if err != nil {
 		return nil, err
 	}
@@ -126,5 +127,12 @@ func (u *venueUsecase) Update(ctx context.Context, id string, req *model.UpdateV
 }
 
 func (u *venueUsecase) Delete(ctx context.Context, id string) error {
+	count, err := u.optionRepo.CountByVenueID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if count > 0 {
+		return model.ErrVenueInUse
+	}
 	return u.venueRepo.Delete(ctx, id)
 }

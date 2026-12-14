@@ -58,6 +58,7 @@ type EventOptionRepository interface {
 	UpdateScheduleWithTx(ctx context.Context, tx *gorm.DB, optionID string, venueID string, date time.Time, startTime string, endTime string) error
 	UpdateWithTx(ctx context.Context, tx *gorm.DB, optionID string, venueID string, date time.Time, startTime string, endTime string) error
 	Delete(ctx context.Context, id string) error
+	CountByVenueID(ctx context.Context, venueID string) (int64, error)
 }
 
 type EventOptionUsecase interface {
@@ -65,7 +66,7 @@ type EventOptionUsecase interface {
 	ListByEvent(ctx context.Context, eventID string, userID *string) ([]*EventOptionWithVoteCount, error)
 	ListByEventWithVoters(ctx context.Context, eventID string, userID *string) ([]*EventOptionWithVoteCount, error)
 	ListChangeLogs(ctx context.Context, eventID string, userID string) ([]*EventOptionChangeLog, error)
-	Create(ctx context.Context, eventID string, req *CreateEventOptionRequest) (*EventOption, error)
+	Create(ctx context.Context, eventID string, userID string, req *CreateEventOptionRequest) (*EventOption, error)
 	Update(ctx context.Context, eventID string, optionID string, userID string, req *UpdateEventOptionRequest) error
 	Delete(ctx context.Context, id string) error
 }
