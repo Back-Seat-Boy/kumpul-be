@@ -14,6 +14,9 @@ func (h *APIHandler) Routes(e *echo.Echo) {
 
 	api := e.Group("/api")
 	api.Use(h.AuthMiddleware())
+	ngaso := &ngasoGrants{codes: make(map[string]ngasoGrant)}
+	api.POST("/auth/ngaso/code/", ngaso.issue)
+	e.POST("/auth/ngaso/exchange/", ngaso.exchange)
 	{
 		api.POST("/auth/logout/", h.Logout)
 		api.GET("/users/me/", h.GetMe)
