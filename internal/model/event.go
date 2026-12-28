@@ -96,7 +96,7 @@ type EventSummary struct {
 	ClaimedCount   int64 `json:"claimed_count,omitempty"`
 	ConfirmedCount int64 `json:"confirmed_count,omitempty"`
 	// MyStatus is the profile owner's derived status in this event
-	// (paid, pending, confirmed or cancelled). Only set when the
+	// (paid, unpaid, claimed, confirmed or cancelled). Only set when the
 	// requester is viewing their own participated events.
 	MyStatus string `json:"my_status,omitempty"`
 }
@@ -105,28 +105,30 @@ type EventSummary struct {
 // event so filter counts add up to the total.
 const (
 	MyStatusPaid      = "paid"
-	MyStatusPending   = "pending"
+	MyStatusUnpaid    = "unpaid"
+	MyStatusClaimed   = "claimed"
 	MyStatusConfirmed = "confirmed"
 	MyStatusCancelled = "cancelled"
 )
 
 // DeriveMyStatus collapses event status and the participant's payment
 // record status into a single filter status. Precedence: a cancelled
-// event wins over any payment state, then a confirmed payment, then an
-// unsettled payment (pending or claimed, or payment open with no
-// record yet); anything else is a confirmed registration whose payment
-// has not opened.
+// event wins over any payment state, then a confirmed payment, then a
+// claimed payment awaiting confirmation, then unpaid (payment pending,
+// or payment open/completed with no record yet); anything else is a
+// confirmed registration whose payment has not opened.
 func DeriveMyStatus(eventStatus EventStatus, paymentStatus string) string {
 	switch {
 	case eventStatus == EventStatusCancelled:
 		return MyStatusCancelled
 	case paymentStatus == string(PaymentRecordStatusConfirmed):
 		return MyStatusPaid
+	case paymentStatus == string(PaymentRecordStatusClaimed):
+		return MyStatusClaimed
 	case paymentStatus == string(PaymentRecordStatusPending),
-		paymentStatus == string(PaymentRecordStatusClaimed),
 		eventStatus == EventStatusPaymentOpen,
 		eventStatus == EventStatusCompleted:
-		return MyStatusPending
+		return MyStatusUnpaid
 	default:
 		return MyStatusConfirmed
 	}
