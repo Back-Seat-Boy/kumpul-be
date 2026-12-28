@@ -492,6 +492,45 @@ func (r *eventRepo) BulkFetchPaymentRecordCounts(ctx context.Context, eventIDs [
 	return counts, nil
 }
 
+// BulkFetchMyPaymentStatuses returns the given user's payment record
+// status per event, for events where a payment record exists.
+func (r *eventRepo) BulkFetchMyPaymentStatuses(ctx context.Context, eventIDs []string, userID string) (map[string]string, error) {
+	if len(eventIDs) == 0 || userID == "" {
+		return map[string]string{}, nil
+	}
+
+	logger := log.WithFields(log.Fields{
+		"context":  utils.DumpIncomingContext(ctx),
+		"eventIDs": eventIDs,
+		"userID":   userID,
+	})
+
+	type result struct {
+		EventID string `gorm:"column:event_id"`
+		Status  string `gorm:"column:status"`
+	}
+
+	var results []result
+	query := `
+		SELECT pay.event_id, pr.status
+		FROM participants part
+		JOIN payments pay ON pay.event_id = part.event_id
+		JOIN payment_records pr ON pr.payment_id = pay.id AND pr.participant_id = part.id
+		WHERE part.user_id = ? AND pay.event_id IN ?
+	`
+
+	if err := r.db.WithContext(ctx).Raw(query, userID, eventIDs).Scan(&results).Error; err != nil {
+		logger.Error(err)
+		return nil, fmt.Errorf("failed to fetch my payment statuses: %w", err)
+	}
+
+	statuses := make(map[string]string, len(results))
+	for _, r := range results {
+		statuses[r.EventID] = r.Status
+	}
+	return statuses, nil
+}
+
 func (r *eventRepo) Create(ctx context.Context, event *model.Event) error {
 	if err := r.db.WithContext(ctx).Create(event).Error; err != nil {
 		log.WithFields(log.Fields{

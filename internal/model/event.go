@@ -95,6 +95,41 @@ type EventSummary struct {
 	PendingCount   int64 `json:"pending_count,omitempty"`
 	ClaimedCount   int64 `json:"claimed_count,omitempty"`
 	ConfirmedCount int64 `json:"confirmed_count,omitempty"`
+	// MyStatus is the profile owner's derived status in this event
+	// (paid, pending, confirmed or cancelled). Only set when the
+	// requester is viewing their own participated events.
+	MyStatus string `json:"my_status,omitempty"`
+}
+
+// Derived participant statuses for the My Events filter. One status per
+// event so filter counts add up to the total.
+const (
+	MyStatusPaid      = "paid"
+	MyStatusPending   = "pending"
+	MyStatusConfirmed = "confirmed"
+	MyStatusCancelled = "cancelled"
+)
+
+// DeriveMyStatus collapses event status and the participant's payment
+// record status into a single filter status. Precedence: a cancelled
+// event wins over any payment state, then a confirmed payment, then an
+// unsettled payment (pending or claimed, or payment open with no
+// record yet); anything else is a confirmed registration whose payment
+// has not opened.
+func DeriveMyStatus(eventStatus EventStatus, paymentStatus string) string {
+	switch {
+	case eventStatus == EventStatusCancelled:
+		return MyStatusCancelled
+	case paymentStatus == string(PaymentRecordStatusConfirmed):
+		return MyStatusPaid
+	case paymentStatus == string(PaymentRecordStatusPending),
+		paymentStatus == string(PaymentRecordStatusClaimed),
+		eventStatus == EventStatusPaymentOpen,
+		eventStatus == EventStatusCompleted:
+		return MyStatusPending
+	default:
+		return MyStatusConfirmed
+	}
 }
 
 // ChosenOptionDetails holds venue and time details for chosen option
@@ -160,6 +195,7 @@ type EventRepository interface {
 	BulkFetchParticipantCounts(ctx context.Context, eventIDs []string) (map[string]int64, error)
 	BulkFetchChosenOptionDetails(ctx context.Context, chosenOptionIDs []string) (map[string]*ChosenOptionDetails, error)
 	BulkFetchPaymentRecordCounts(ctx context.Context, eventIDs []string) (map[string]*PaymentRecordCounts, error)
+	BulkFetchMyPaymentStatuses(ctx context.Context, eventIDs []string, userID string) (map[string]string, error)
 	Create(ctx context.Context, event *Event) error
 	CreateWithTx(ctx context.Context, tx *gorm.DB, event *Event) error
 	Update(ctx context.Context, event *Event) error
