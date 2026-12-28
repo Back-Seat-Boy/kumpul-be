@@ -59,7 +59,7 @@ func (u *eventUsecase) ListCreatedByUser(ctx context.Context, userID string, req
 	if err != nil {
 		return nil, err
 	}
-	return u.buildEventSummaries(ctx, events)
+	return u.buildEventSummaries(ctx, events, "")
 }
 
 func (u *eventUsecase) ListParticipatedByUser(ctx context.Context, userID string, requesterUserID string) ([]*model.EventSummary, error) {
@@ -67,7 +67,12 @@ func (u *eventUsecase) ListParticipatedByUser(ctx context.Context, userID string
 	if err != nil {
 		return nil, err
 	}
-	return u.buildEventSummaries(ctx, events)
+	// Only expose a participant's own payment status to themselves.
+	myUserID := ""
+	if userID == requesterUserID {
+		myUserID = userID
+	}
+	return u.buildEventSummaries(ctx, events, myUserID)
 }
 
 func (u *eventUsecase) ListForDashboard(ctx context.Context, req *model.ListEventsRequest) (*model.ListEventsResponse, error) {
@@ -111,7 +116,7 @@ func (u *eventUsecase) listEventsWithSummaries(ctx context.Context, req *model.L
 		}, nil
 	}
 
-	summaries, err := u.buildEventSummaries(ctx, events)
+	summaries, err := u.buildEventSummaries(ctx, events, "")
 	if err != nil {
 		return nil, err
 	}
@@ -139,7 +144,7 @@ func (u *eventUsecase) listEventsWithSummaries(ctx context.Context, req *model.L
 	}, nil
 }
 
-func (u *eventUsecase) buildEventSummaries(ctx context.Context, events []*model.Event) ([]*model.EventSummary, error) {
+func (u *eventUsecase) buildEventSummaries(ctx context.Context, events []*model.Event, myUserID string) ([]*model.EventSummary, error) {
 	if len(events) == 0 {
 		return []*model.EventSummary{}, nil
 	}
@@ -159,6 +164,16 @@ func (u *eventUsecase) buildEventSummaries(ctx context.Context, events []*model.
 		optionDetails     map[string]*model.ChosenOptionDetails
 		paymentCounts     map[string]*model.PaymentRecordCounts
 	)
+
+	var myPaymentStatuses map[string]string
+	if myUserID != "" {
+		statuses, err := u.eventRepo.BulkFetchMyPaymentStatuses(ctx, eventIDs, myUserID)
+		if err != nil {
+			log.WithError(err).Warn("Failed to fetch my payment statuses")
+		} else {
+			myPaymentStatuses = statuses
+		}
+	}
 
 	var wg sync.WaitGroup
 	errChan := make(chan error, 4)
@@ -214,6 +229,9 @@ func (u *eventUsecase) buildEventSummaries(ctx context.Context, events []*model.
 	for i, event := range events {
 		summary := &model.EventSummary{
 			Event: *event,
+		}
+		if myUserID != "" {
+			summary.MyStatus = model.DeriveMyStatus(event.Status, myPaymentStatuses[event.ID])
 		}
 
 		switch event.Status {
